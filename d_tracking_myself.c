@@ -15,7 +15,7 @@
 
 // 変数の手動設定
 static bool ratio = true; //sampling ruleの純粋探索を比でおこなうならtrue、従来ならfalse
-int iter = 100000; //繰り返し回数
+int iter = 3000; //繰り返し回数
 float delta = 0.1; //fixed confidence
 float model[4] = {0.5, 0.4, 0.43, 0.4};
 //float model[5] = {0.3, 0.21, 0.54, 0.19, 0.5}; //model 2
@@ -39,7 +39,7 @@ bool stopping_rule(double threshold); //true:停止、false:続行
 int  decision_rule(); //探索結果から最適腕を決定(推定)する。
 double bernouii(double p); //選択されたアームの報酬を決める(二値報酬)
 double threshold(int trial){
-    return log( ( log(trial) + 1) / delta);
+    return log( ( log(trial) + 1 ) / delta);
 }
 
 
