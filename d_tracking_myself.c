@@ -46,7 +46,7 @@ double threshold(int trial){
 
 
 int main(){
-    printf("%15s %15s %15s %15s\n", "sampling(s)", "per exe(s)", "trial(times)", "weight_cal");
+    printf("%15s %15s\n","trial(times)", "weight_cal");
 double correct_rate = 0;
 double ave_spent_trial = 0;
 
@@ -60,15 +60,9 @@ for(int i=1;i<K;i++){
     }
 }
 //printf("%d\n", true_arm );
-clock_t start, end;
-clock_t start_sampling, end_sampling;
-int clocks = CLOCKS_PER_SEC;
 int num_weight_cal_sum=0;
 
 for(int j=0;j<iter;j++){
-    start = clock();
-    printf("%3d ", j+1);
-    fflush(stdout);
     
     //報酬の初期化
     for(int i=0 ; i<K ; i++){
@@ -84,7 +78,6 @@ for(int j=0;j<iter;j++){
     int trial = K-1; //初期化段階ですでにすべてのアームを一回ずつ引いている。
 
     //printf("%3d", stopping_rule(threshold(trial)));
-    start_sampling = clock();
     int num_weight_cal=0;
     while(stopping_rule(threshold(trial)) == false){
         
@@ -98,7 +91,6 @@ for(int j=0;j<iter;j++){
         reward_mean[selected_arm] = reward_sum[selected_arm] / N[selected_arm];
 
     }
-    end_sampling = clock();
     num_weight_cal_sum += num_weight_cal;
     if(decision_rule() == true_arm){
         correct_rate ++;
@@ -108,9 +100,8 @@ for(int j=0;j<iter;j++){
 
     //printf("Best arm : %d", decision_rule());
     //printf("trial time : %d", trial);
-    end = clock();
     //sampling time, execution time, trial, weight calculation time
-    printf("%15.3lf(s), %15.3lf(s), %15d(times), %15d\n", (double)(end_sampling - start_sampling) / clocks, (double)(end - start) / clocks, trial, num_weight_cal);
+    printf("%15d(times), %15d\n", trial, num_weight_cal);
 
     fflush(stdout);
 }
