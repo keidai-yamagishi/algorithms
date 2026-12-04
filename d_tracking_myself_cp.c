@@ -62,8 +62,10 @@ for(int i=1;i<K;i++){
 //printf("%d\n", true_arm );
 int num_weight_cal_sum=0;
 
+printf("Initialazation completed.\n");
+
 for(int j=0;j<iter;j++){
-    
+    printf("%d times trial started.\n", j);
     //報酬の初期化
     for(int i=0 ; i<K ; i++){
     reward_sum[i] = bernouii(model[i]);
@@ -79,12 +81,13 @@ for(int j=0;j<iter;j++){
 
     //printf("%3d", stopping_rule(threshold(trial)));
     int num_weight_cal=0;
+//printf("Algorithms start.\n");
     while(stopping_rule(threshold(trial)) == false){
         
         trial++;
-        
+//printf("Sampling rule func launced.\n");
         selected_arm = sampling_rule(trial, ratio, &num_weight_cal);
-        
+//printf("sampling rule func finished.\n");        
         N[selected_arm] += 1;
         reward = bernouii(model[selected_arm]);
         reward_sum[selected_arm] += reward;
@@ -142,7 +145,6 @@ static double bisect(
     double tolsto
 ){
     double flo = f(lo, ctx);
-
     while (hi - lo > tolsto) {
         double mid = (lo + hi) / 2.0;
         double fm = f(mid, ctx);
@@ -195,8 +197,9 @@ double x_a_y(double y, int arm_a, double *mu){
     while(g_a_minus_y(hi, &ctx)< 0){
         hi *= 2;
     }
-
+printf("applying bisect func. (hi = %f)\n", hi);
     return bisect(g_a_minus_y, &ctx, 0.0, hi, 1e-11);
+printf("bisect finish.\n");
 }
 
 double F_y(double y, double *mu){
@@ -207,10 +210,11 @@ double F_y(double y, double *mu){
     double denominator;
 
     for(int i=1;i<K;i++){
+//printf("func x_a_y occur.\n");
         x = x_a_y(y, i, mu);
-
+//printf("func x_a_y finish and func m_a occur.\n");
         m = m_a(x, i, mu);
-
+//printf("func m_a finish.\n");
 
         numerator = kldiv(mu[0], m);
         denominator = kldiv(mu[i], m);
@@ -222,7 +226,9 @@ double F_y(double y, double *mu){
 }
 
 double F_y_minus_one(double y, void *mu){
+printf("fy minus 1 func occur.\n");
     return F_y(y, mu) - 1.0;
+printf("fy minus 1 func finish.\n");
 }
 
 // optimal calculation is finished
@@ -359,7 +365,6 @@ double optimal_weights_cal(
                        ? 1.0 / best_count : 0.0;
         return 0.0;
     }
-
     if (K == 1) {
         weights[0] = 1.0;
         return 0.0;
@@ -398,19 +403,26 @@ double optimal_weights_cal(
             }
         }
     }
-    double yhi = kldiv(sorted[0], sorted[1]);
+    double yhi = 0.5;
 
+    if(isinf(kldiv(sorted[0], sorted[1]))){
+        while(F_y_minus_one(yhi, sorted) < 0){
+            yhi += 2;
+        }
+    }else{
+        yhi = kldiv(sorted[0], sorted[1]);
+    }
 
-
+printf("applying bisect, (yhi = %f)\n", yhi);
     double y_star = bisect(
-        F_y_minus_one, mu, 0.0, yhi, tol
+        F_y_minus_one, sorted, 0.0, yhi, tol
     );
-
+printf("bisect finish.\n");
     /* x = [1, x_2, ..., x_K] */
     nu[0] = 1.0;
 
     for (int i = 1; i < K; i++)
-        nu[i] = x_a_y(y_star, i, mu);
+        nu[i] = x_a_y(y_star, i, sorted);
     double total = 0.0;
 
     for (int i = 0; i < K; i++)
@@ -443,6 +455,11 @@ int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
             selected_arm = i;
         }
     }
+if(selected_arm == -1){
+printf("Direct Tracking occures.\n");
+}else{
+printf("Forced Exploration occurs.(\n");
+}
 
     //direct tracking 強制探索が必要なかった場合。 
 
@@ -451,8 +468,9 @@ int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
         if(ratio){  //rd_tracking
             double U;
             double optimal_weights[K];
+//printf("optimal_weights_cal used.\n");
             optimal_weights_cal(reward_mean, optimal_weights);
-            
+//printf("optimla_weights_cal finished.\n");            
             Latest = -1;
             for(int i=0;i<K;i++){
                 U = optimal_weights[i] / N[i];
