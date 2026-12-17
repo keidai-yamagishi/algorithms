@@ -62,10 +62,10 @@ for(int i=1;i<K;i++){
 //printf("%d\n", true_arm );
 int num_weight_cal_sum=0;
 
-printf("Initialazation completed.\n");
+//printf("Initialazation completed.\n");
 
 for(int j=0;j<iter;j++){
-    printf("%d times trial started.\n", j);
+//printf("%d times trial started.\n", j);
     //報酬の初期化
     for(int i=0 ; i<K ; i++){
     reward_sum[i] = bernouii(model[i]);
@@ -77,7 +77,7 @@ for(int j=0;j<iter;j++){
 
     int selected_arm;
     int reward;
-    int trial = K-1; //初期化段階ですでにすべてのアームを一回ずつ引いている。
+    int trial = K; //初期化段階ですでにすべてのアームを一回ずつ引いている。
 
     //printf("%3d", stopping_rule(threshold(trial)));
     int num_weight_cal=0;
@@ -108,6 +108,11 @@ for(int j=0;j<iter;j++){
 
     fflush(stdout);
 }
+    if(ratio){
+        printf("RD-Tracking is applied.\n");
+    }else{
+        printf("D-Tracking is applied.\n");
+    }
     printf("Ave_weight_cal : %d times\n", num_weight_cal_sum / iter);
     printf("Correct_rate : %3lf\n", correct_rate / iter);
     printf("Average_spent_trial : %3lf\n", ave_spent_trial / iter);
@@ -157,7 +162,7 @@ static double bisect(
         }
     }
 
-    return (lo + hi) / 2.0;
+    return lo;
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -190,16 +195,22 @@ double g_a_minus_y(double x, void *ptr){
 }
 
 double x_a_y(double y, int arm_a, double *mu){
+    double sup = kldiv(mu[0], mu[arm_a]);
+    if(y > sup){
+        return INFINITY;
+    }
+
     XContent ctx = {arm_a, mu, y};
     
     double hi = 1.0;
 
     while(g_a_minus_y(hi, &ctx)< 0){
         hi *= 2;
+        if(hi > 1e15) return INFINITY;
     }
-printf("applying bisect func. (hi = %f)\n", hi);
+//printf("applying bisect func. (hi = %f)\n", hi);
     return bisect(g_a_minus_y, &ctx, 0.0, hi, 1e-11);
-printf("bisect finish.\n");
+//printf("bisect finish.\n");
 }
 
 double F_y(double y, double *mu){
@@ -212,6 +223,9 @@ double F_y(double y, double *mu){
     for(int i=1;i<K;i++){
 //printf("func x_a_y occur.\n");
         x = x_a_y(y, i, mu);
+        if(isinf(x)){
+            return INFINITY;
+        }
 //printf("func x_a_y finish and func m_a occur.\n");
         m = m_a(x, i, mu);
 //printf("func m_a finish.\n");
@@ -226,9 +240,9 @@ double F_y(double y, double *mu){
 }
 
 double F_y_minus_one(double y, void *mu){
-printf("fy minus 1 func occur.\n");
+//printf("fy minus 1 func occur.\n");
     return F_y(y, mu) - 1.0;
-printf("fy minus 1 func finish.\n");
+//printf("fy minus 1 func finish.\n");
 }
 
 // optimal calculation is finished
@@ -413,11 +427,11 @@ double optimal_weights_cal(
         yhi = kldiv(sorted[0], sorted[1]);
     }
 
-printf("applying bisect, (yhi = %f)\n", yhi);
+//printf("applying bisect, (yhi = %f)\n", yhi);
     double y_star = bisect(
         F_y_minus_one, sorted, 0.0, yhi, tol
     );
-printf("bisect finish.\n");
+//printf("bisect finish.\n");
     /* x = [1, x_2, ..., x_K] */
     nu[0] = 1.0;
 
@@ -456,9 +470,9 @@ int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
         }
     }
 if(selected_arm == -1){
-printf("Direct Tracking occures.\n");
+//printf("Direct Tracking occures.\n");
 }else{
-printf("Forced Exploration occurs.(\n");
+//printf("Forced Exploration occurs.(\n");
 }
 
     //direct tracking 強制探索が必要なかった場合。 
