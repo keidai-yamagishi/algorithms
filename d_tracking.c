@@ -20,10 +20,10 @@ typedef enum{
     C_Tracking
 }Trackingtype;
 
-Trackingtype trackingtype = C_Tracking;
+Trackingtype trackingtype = D_Tracking;
 int iter = 3000; //繰り返し回数
 float delta = 0.1; //fixed confidence
-float model[4] = {0.5, 0.4, 0.43, 0.4};
+float model[4] = {0.5, 0.45, 0.43, 0.4};
 //float model[5] = {0.3, 0.21, 0.54, 0.19, 0.5}; //model 2
 enum {K = 4}; //アームの数
 
@@ -111,7 +111,7 @@ for(int j=0;j<iter;j++){
     //printf("Best arm : %d", decision_rule());
     //printf("trial time : %d", trial);
     //sampling time, execution time, trial, weight calculation time
-    printf("%15d(times), %15d\n", trial, num_weight_cal);
+    printf("%15d(times), %15d\r", trial, num_weight_cal);
 
     fflush(stdout);
 }
