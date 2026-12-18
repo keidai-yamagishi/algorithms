@@ -83,8 +83,7 @@ for(int j=0;j<iter;j++){
     int num_weight_cal=0;
 //printf("Algorithms start.\n");
     while(stopping_rule(threshold(trial)) == false){
-        
-        trial++;
+
 //printf("Sampling rule func launced.\n");
         selected_arm = sampling_rule(trial, ratio, &num_weight_cal);
 //printf("sampling rule func finished.\n");        
@@ -92,7 +91,7 @@ for(int j=0;j<iter;j++){
         reward = bernouii(model[selected_arm]);
         reward_sum[selected_arm] += reward;
         reward_mean[selected_arm] = reward_sum[selected_arm] / N[selected_arm];
-
+        trial++;
     }
     num_weight_cal_sum += num_weight_cal;
     if(decision_rule() == true_arm){
@@ -113,6 +112,13 @@ for(int j=0;j<iter;j++){
     }else{
         printf("D-Tracking is applied.\n");
     }
+    //model表示
+    printf("model : {");
+    for(int i=0;i<K;i++){
+        printf("%lf ", model[i]);
+        if(i == K-1) printf("}\\");
+    }
+    printf("iteration is %d", iter);
     printf("Ave_weight_cal : %d times\n", num_weight_cal_sum / iter);
     printf("Correct_rate : %3lf\n", correct_rate / iter);
     printf("Average_spent_trial : %3lf\n", ave_spent_trial / iter);

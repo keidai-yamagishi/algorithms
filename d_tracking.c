@@ -14,8 +14,14 @@
 //最適重みが時間かかりすぎる
 
 // 変数の手動設定
-static bool ratio = true; //sampling ruleの純粋探索を比でおこなうならtrue、従来ならfalse
-int iter = 100000; //繰り返し回数
+typedef enum{
+    D_Tracking,
+    RD_Tracking,
+    C_Tracking
+}Trackingtype;
+
+Trackingtype trackingtype = C_Tracking;
+int iter = 3000; //繰り返し回数
 float delta = 0.1; //fixed confidence
 float model[4] = {0.5, 0.4, 0.43, 0.4};
 //float model[5] = {0.3, 0.21, 0.54, 0.19, 0.5}; //model 2
@@ -34,21 +40,22 @@ double reward_mean[K];
 
 
 
-int  sampling_rule(int trial, bool ratio, int *num_weight_cal); //所与の条件から次に引くべきアームを選択する。
+int  sampling_rule(int trial, Trackingtype trackingtype, int *num_weight_cal, double *projected_optimal_weight_sum); //所与の条件から次に引くべきアームを選択する。
 bool stopping_rule(double threshold); //true:停止、false:続行
 int  decision_rule(); //探索結果から最適腕を決定(推定)する。
 double bernouii(double p); //選択されたアームの報酬を決める(二値報酬)
 double threshold(int trial){
-    return log( ( log(trial) + 1) / delta);
+    return log( ( log(trial) + 1 ) / delta);
 }
 
 
 
 
 int main(){
-    printf("%15s %15s %15s %15s\n", "sampling(s)", "per exe(s)", "trial(times)", "weight_cal");
+    printf("%15s %15s\n","trial(times)", "weight_cal");
 double correct_rate = 0;
 double ave_spent_trial = 0;
+
 
 //乱数シードの初期化
 srand((unsigned int)time(NULL));
@@ -60,16 +67,12 @@ for(int i=1;i<K;i++){
     }
 }
 //printf("%d\n", true_arm );
-clock_t start, end;
-clock_t start_sampling, end_sampling;
-int clocks = CLOCKS_PER_SEC;
 int num_weight_cal_sum=0;
 
+//printf("Initialazation completed.\n");
+
 for(int j=0;j<iter;j++){
-    start = clock();
-    printf("%3d ", j+1);
-    fflush(stdout);
-    
+//printf("%d times trial started.\n", j);
     //報酬の初期化
     for(int i=0 ; i<K ; i++){
     reward_sum[i] = bernouii(model[i]);
@@ -77,28 +80,27 @@ for(int j=0;j<iter;j++){
     N[i] = 1;
     //printf("%3lf %3lf %3lf\n", model1[i], reward_sum[i], reward_mean[i]);
     }
+    double projected_optimal_weight_sum[K] = {0.0};
     
 
     int selected_arm;
     int reward;
-    int trial = K-1; //初期化段階ですでにすべてのアームを一回ずつ引いている。
+    int trial = K; //初期化段階ですでにすべてのアームを一回ずつ引いている。
 
     //printf("%3d", stopping_rule(threshold(trial)));
-    start_sampling = clock();
     int num_weight_cal=0;
+//printf("Algorithms start.\n");
     while(stopping_rule(threshold(trial)) == false){
-        
-        trial++;
-        
-        selected_arm = sampling_rule(trial, ratio, &num_weight_cal);
-        
+
+//printf("Sampling rule func launced.\n");
+        selected_arm = sampling_rule(trial, trackingtype, &num_weight_cal, projected_optimal_weight_sum);
+//printf("sampling rule func finished.\n");        
         N[selected_arm] += 1;
         reward = bernouii(model[selected_arm]);
         reward_sum[selected_arm] += reward;
         reward_mean[selected_arm] = reward_sum[selected_arm] / N[selected_arm];
-
+        trial++;
     }
-    end_sampling = clock();
     num_weight_cal_sum += num_weight_cal;
     if(decision_rule() == true_arm){
         correct_rate ++;
@@ -108,12 +110,25 @@ for(int j=0;j<iter;j++){
 
     //printf("Best arm : %d", decision_rule());
     //printf("trial time : %d", trial);
-    end = clock();
     //sampling time, execution time, trial, weight calculation time
-    printf("%15.3lf(s), %15.3lf(s), %15d(times), %15d\n", (double)(end_sampling - start_sampling) / clocks, (double)(end - start) / clocks, trial, num_weight_cal);
+    printf("%15d(times), %15d\n", trial, num_weight_cal);
 
     fflush(stdout);
 }
+    if(trackingtype == RD_Tracking){
+        printf("RD-Tracking is applied.\n");
+    }else if(trackingtype == D_Tracking){
+        printf("D-Tracking is applied.\n");
+    }else if(trackingtype == C_Tracking){
+        printf("C-Tracking is applied.\n");
+    }
+    //model表示
+    printf("model : {");
+    for(int i=0;i<K;i++){
+        printf("%lf ", model[i]);
+        if(i == K-1) printf("}\\");
+    }
+    printf("iteration is %d", iter);
     printf("Ave_weight_cal : %d times\n", num_weight_cal_sum / iter);
     printf("Correct_rate : %3lf\n", correct_rate / iter);
     printf("Average_spent_trial : %3lf\n", ave_spent_trial / iter);
@@ -149,9 +164,8 @@ static double bisect(
     double lo,
     double hi,
     double tolsto
-) {
+){
     double flo = f(lo, ctx);
-
     while (hi - lo > tolsto) {
         double mid = (lo + hi) / 2.0;
         double fm = f(mid, ctx);
@@ -164,95 +178,89 @@ static double bisect(
         }
     }
 
-    return (lo + hi) / 2.0;
+    return lo;
 }
 
-/* I(alpha, mu1, mu2) */
-static double info_I(double alpha, double a, double b)
-{
-    if (alpha == 0.0 || alpha == 1.0)
-        return 0.0;
+//--------------------------------------------------------------------------------------------------
+//optimal weight calculation
 
-    double mid = alpha * a + (1.0 - alpha) * b;
 
-    return alpha * kldiv(a, mid)
-         + (1.0 - alpha) * kldiv(b, mid);
+
+double m_a(double x, int arm_a, double *mu){
+    return ( mu[0] + x * mu[arm_a] ) / ( 1 + x );
 }
 
-/* cost(mu1, mu2, nu1, nu2) */
-static double cost(
-    double a, double b, double nu1, double nu2
-) {
-    if (nu1 == 0.0 && nu2 == 0.0)
-        return 0.0;
 
-    double alpha = nu1 / (nu1 + nu2);
 
-    return (nu1 + nu2) * info_I(alpha, a, b);
+double g_a(double x, int arm_a, double *mu){
+    return kldiv(mu[0], m_a(x, arm_a, mu)) + x * kldiv(mu[arm_a], m_a(x, arm_a, mu));
 }
 
-/* xkofy の二分法用 */
-typedef struct {
-    double a, b, y;
-} XContext;
 
-static double x_equation(double x, void *ptr)
-{
-    XContext *c = ptr;
 
-    return (1.0 + x) *
-        cost(c->a, c->b,
-             1.0 / (1.0 + x),
-             x / (1.0 + x))
-        - c->y;
+
+typedef struct{
+    int arm_a;
+    double *mu;
+    double y;
+} XContent;
+
+double g_a_minus_y(double x, void *ptr){
+    XContent *c = ptr;
+    return g_a(x, c->arm_a, c->mu) - c->y;
 }
 
-/* x_k(y) */
-static double xkofy(double y, double a, double b)
-{
-    XContext ctx = {a, b, y};
+double x_a_y(double y, int arm_a, double *mu){
+    double sup = kldiv(mu[0], mu[arm_a]);
+    if(y > sup){
+        return INFINITY;
+    }
 
+    XContent ctx = {arm_a, mu, y};
+    
     double hi = 1.0;
 
-    while (x_equation(hi, &ctx) < 0.0) {
-        hi *= 2.0;
+    while(g_a_minus_y(hi, &ctx)< 0){
+        hi *= 2;
+        if(hi > 1e15) return INFINITY;
     }
-
-    return bisect(x_equation, &ctx, 0.0, hi, 1e-11);
+//printf("applying bisect func. (hi = %f)\n", hi);
+    return bisect(g_a_minus_y, &ctx, 0.0, hi, 1e-11);
+//printf("bisect finish.\n");
 }
 
-/* aux(y, mu) */
-typedef struct {
-    const double *mu;
-    int K;
-} AuxContext;
+double F_y(double y, double *mu){
+    double ret = 0.0;
+    double x;
+    double m;
+    double numerator;
+    double denominator;
 
-static double aux_equation(double y, void *ptr)
-{
-    AuxContext *c = ptr;
+    for(int i=1;i<K;i++){
+//printf("func x_a_y occur.\n");
+        x = x_a_y(y, i, mu);
+        if(isinf(x)){
+            return INFINITY;
+        }
+//printf("func x_a_y finish and func m_a occur.\n");
+        m = m_a(x, i, mu);
+//printf("func m_a finish.\n");
 
-    double a = c->mu[0];
-    double sum = 0.0;
+        numerator = kldiv(mu[0], m);
+        denominator = kldiv(mu[i], m);
 
-    for (int k = 1; k < c->K; k++) {
-        double x = xkofy(y, a, c->mu[k]);
-        double m = (a + x * c->mu[k]) / (1.0 + x);
+        ret += numerator / denominator;
 
-        sum += kldiv(a, m) / kldiv(c->mu[k], m);
     }
-
-    return sum - 1.0;
+        return ret;
 }
 
-/*
- * OptimalWeights の C 版
- *
- * mu      : 各アームの平均報酬（長さ K）
- * K       : アーム数
- * weights : 最適重みの出力先（長さ K）
- *
- * 戻り値  : v = 1 / T*(mu)
- */
+double F_y_minus_one(double y, void *mu){
+//printf("fy minus 1 func occur.\n");
+    return F_y(y, mu) - 1.0;
+//printf("fy minus 1 func finish.\n");
+}
+
 double optimal_weights_cal(
     const double *mu,
     double *weights
@@ -289,7 +297,6 @@ double optimal_weights_cal(
                        ? 1.0 / best_count : 0.0;
         return 0.0;
     }
-
     if (K == 1) {
         weights[0] = 1.0;
         return 0.0;
@@ -328,29 +335,26 @@ double optimal_weights_cal(
             }
         }
     }
-
-    /* oneStepOpt: y の上限 */
-    AuxContext ctx = {sorted, K};
     double yhi = 0.5;
 
-    if (isinf(kldiv(sorted[0], sorted[1]))) {
-        while (aux_equation(yhi, &ctx) < 0.0) {
-            yhi *= 2.0;
+    if(isinf(kldiv(sorted[0], sorted[1]))){
+        while(F_y_minus_one(yhi, sorted) < 0){
+            yhi += 2;
         }
-    } else {
+    }else{
         yhi = kldiv(sorted[0], sorted[1]);
     }
 
-    double y = bisect(
-        aux_equation, &ctx, 0.0, yhi, tol
+//printf("applying bisect, (yhi = %f)\n", yhi);
+    double y_star = bisect(
+        F_y_minus_one, sorted, 0.0, yhi, tol
     );
-
+//printf("bisect finish.\n");
     /* x = [1, x_2, ..., x_K] */
     nu[0] = 1.0;
 
     for (int i = 1; i < K; i++)
-        nu[i] = xkofy(y, sorted[0], sorted[i]);
-
+        nu[i] = x_a_y(y_star, i, sorted);
     double total = 0.0;
 
     for (int i = 0; i < K; i++)
@@ -363,7 +367,7 @@ double optimal_weights_cal(
     for (int i = 0; i < K; i++)
         weights[index[i]] = nu[i];
 
-    double v = nu[0] * y;
+    double v = nu[0] * y_star;
 
     free(sorted);
     free(nu);
@@ -372,9 +376,12 @@ double optimal_weights_cal(
     return v;
 }
 
-int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
+
+int  sampling_rule(int trial, Trackingtype trackingtype, int *num_weight_cal, double *projected_optimal_weight_sum){
     int selected_arm = -1;
-    //forced exploration
+    if (trackingtype == RD_Tracking)
+    {
+        //forced explotrackingtypen
     double Latest = trial;  //最も遅れているアームの選択された回数
 
     for(int i=0;i<K;i++){
@@ -388,11 +395,11 @@ int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
 
     if(selected_arm == -1){
         (*num_weight_cal)++;
-        if(ratio){
             double U;
             double optimal_weights[K];
+//printf("optimal_weights_cal used.\n");
             optimal_weights_cal(reward_mean, optimal_weights);
-            
+//printf("optimla_weights_cal finished.\n");            
             Latest = -1;
             for(int i=0;i<K;i++){
                 U = optimal_weights[i] / N[i];
@@ -401,7 +408,24 @@ int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
                     selected_arm = i;
                 }
             }
-        }else{
+        
+        }
+    }else if (trackingtype == D_Tracking)
+    {
+        //forced explotrackingtypen
+    double Latest = trial;  //最も遅れているアームの選択された回数
+
+    for(int i=0;i<K;i++){
+        if(N[i] < sqrt(trial) - K/2.0 && N[i] < Latest){ //強制探索候補で引いた回数も同じだったら番号の若いものしか探索されない。
+            Latest = N[i];
+            selected_arm = i;
+        }
+    }
+
+    //direct tracking 強制探索が必要なかった場合。 
+
+    if(selected_arm == -1){
+        (*num_weight_cal)++;  //d_tracking
             double U;
             double optimal_weights[K];
             optimal_weights_cal(reward_mean, optimal_weights);
@@ -412,9 +436,75 @@ int  sampling_rule(int trial, bool ratio, int *num_weight_cal){
                     Latest = U;
                     selected_arm = i;
                 }
+            }      
+        }
+    }else if (trackingtype == C_Tracking)
+    {
+        double projected_weights[K] = {0.0};
+        int projected_arm[K];
+        for(int i=0;i<K;i++){
+            projected_arm[i] = 0;
+        }
+        int num_projected_arm = 0;
+        optimal_weights_cal(reward_mean, projected_weights);
+        //project the optimal weights to L-infinity norm
+        double epsilon = 1 / (sqrt(K * K + trial) * 2);
+
+
+        bool check = true;
+        while(check){
+            double distributed = 0;
+            for(int i=0;i<K;i++){
+                if(projected_weights[i] < epsilon){
+                    distributed += epsilon - projected_weights[i];
+                    projected_weights[i] = epsilon;
+
+                    projected_arm[i] = 1;
+
+                    num_projected_arm++;
+                }
+            }
+            double distribute = distributed / (K - num_projected_arm);
+            for(int i=0;i<K;i++){
+                if(projected_arm[i] == 0){
+                    projected_weights[i] -= distribute;
+                }
+            }
+
+            bool check_flag = false;
+            for(int i=0;i<K;i++){
+                if(projected_weights[i] < epsilon){
+                    check_flag = true;
+                    break;
+                }
+            }
+            if(!check_flag){
+                check = false;
             }
         }
+        for(int i=0;i<K;i++){
+            projected_optimal_weight_sum[i] += projected_weights[i];
+        }
+        int candidate_arm[K];
+        int num_candidate = 0;
+        double max_score = -INFINITY;
+
+        double score;
+        for(int i=0;i<K;i++){
+            score = projected_optimal_weight_sum[i] - N[i];
+            if(score > max_score){
+                max_score = score;
+                num_candidate = 1;
+                candidate_arm[0] = i;
+            }else if(score == max_score){
+                num_candidate++;
+                candidate_arm[num_candidate - 1] = i;
+            }
+        }
+        selected_arm = candidate_arm[rand() % num_candidate];
     }
+    
+    
     return selected_arm;
 } //所与の条件から次に引くべきアームを選択する。
 
