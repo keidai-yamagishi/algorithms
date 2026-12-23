@@ -21,9 +21,9 @@ typedef enum{
 }Trackingtype;
 
 Trackingtype trackingtype = D_Tracking;
-int iter = 3000; //繰り返し回数
+int iter = 100; //繰り返し回数
 float delta = 0.1; //fixed confidence
-float model[4] = {0.5, 0.45, 0.43, 0.4};
+const double model[4] = {0.5, 0.45, 0.43, 0.4};
 //float model[5] = {0.3, 0.21, 0.54, 0.19, 0.5}; //model 2
 enum {K = 4}; //アームの数
 
@@ -44,6 +44,8 @@ int  sampling_rule(int trial, Trackingtype trackingtype, int *num_weight_cal, do
 bool stopping_rule(double threshold); //true:停止、false:続行
 int  decision_rule(); //探索結果から最適腕を決定(推定)する。
 double bernouii(double p); //選択されたアームの報酬を決める(二値報酬)
+double optimal_weights_cal(const double *mu, double *weights); //最適重み計算
+double kldiv(double a, double b);
 double threshold(int trial){
     return log( ( log(trial) + 1 ) / delta);
 }
@@ -52,7 +54,7 @@ double threshold(int trial){
 
 
 int main(){
-    printf("%15s %15s\n","trial(times)", "weight_cal");
+//    printf("%15s %15s\n","trial(times)", "weight_cal");
 double correct_rate = 0;
 double ave_spent_trial = 0;
 
@@ -111,10 +113,12 @@ for(int j=0;j<iter;j++){
     //printf("Best arm : %d", decision_rule());
     //printf("trial time : %d", trial);
     //sampling time, execution time, trial, weight calculation time
-    printf("%15d(times), %15d\r", trial, num_weight_cal);
+//    printf("%15d(times), %15d\r", trial, num_weight_cal);
+printf("\r%5dth iteration is completed.", j+1);
 
     fflush(stdout);
 }
+printf("\n");
     if(trackingtype == RD_Tracking){
         printf("RD-Tracking is applied.\n");
     }else if(trackingtype == D_Tracking){
@@ -126,12 +130,32 @@ for(int j=0;j<iter;j++){
     printf("model : {");
     for(int i=0;i<K;i++){
         printf("%lf ", model[i]);
-        if(i == K-1) printf("}\\");
+        if(i == K-1) printf("}\n");
     }
-    printf("iteration is %d", iter);
-    printf("Ave_weight_cal : %d times\n", num_weight_cal_sum / iter);
+    printf("number of iteration :  %d\n", iter);
+    printf("average number of weight calcuation : %d times\n", num_weight_cal_sum / iter);
     printf("Correct_rate : %3lf\n", correct_rate / iter);
     printf("Average_spent_trial : %3lf\n", ave_spent_trial / iter);
+
+/* --------------------------------------------------------------------------------------------------------------------------------------------------------
+T*を求めて、平均終了時刻との比較を行いたい。*/
+
+double optimal_weights[K];
+optimal_weights_cal(model, optimal_weights);
+double T_inv = INFINITY;
+double weighted_mean_mu, T_inv_tmp;
+for(int a=1;a<K;a++){
+    //lemma3の形に変形する際に用いる、mu_1とmu_aの重み付き平均を計算し、変数weighted_mean_muに収納。
+    weighted_mean_mu = (optimal_weights[0] * model[0] + optimal_weights[a] * model[a]) / (optimal_weights[0] + optimal_weights[a]);
+    
+    T_inv_tmp = optimal_weights[0] * kldiv(model[0], weighted_mean_mu) + optimal_weights[a] * kldiv(model[a], weighted_mean_mu);
+
+    if(T_inv > T_inv_tmp){
+        T_inv = T_inv_tmp;
+    }
+}
+    printf("T* : %.4lf\n", 1 / T_inv);
+    printf("LB on the sample complexity : %4lf", 1 / T_inv * log(1 / delta));
     return 0;
 }
 
@@ -270,7 +294,7 @@ double optimal_weights_cal(
     if (mu == NULL || weights == NULL || K <= 0)
         return NAN;
 
-    /* 平均報酬の範囲を検証 */
+    /* 平均報酬の範囲を確かめる */
     for (int i = 0; i < K; i++) {
         if (!isfinite(mu[i]) || mu[i] < 0.0 || mu[i] > 1.0)
             return NAN;
