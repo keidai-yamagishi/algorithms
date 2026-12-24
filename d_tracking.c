@@ -20,12 +20,12 @@ typedef enum{
     C_Tracking
 }Trackingtype;
 
-Trackingtype trackingtype = D_Tracking;
-int iter = 100; //繰り返し回数
+Trackingtype trackingtype = RD_Tracking;
+int iter = 3000; //繰り返し回数
 float delta = 0.1; //fixed confidence
-const double model[4] = {0.5, 0.45, 0.43, 0.4};
-//float model[5] = {0.3, 0.21, 0.54, 0.19, 0.5}; //model 2
-enum {K = 4}; //アームの数
+//const double model[4] = {0.5, 0.45, 0.43, 0.4}; //model 1
+const double model[5] = {0.3, 0.21, 0.2, 0.19, 0.18}; //model 2
+enum {K = 5}; //アームの数
 
 
 // 自動決定される必要な変数
@@ -114,8 +114,8 @@ for(int j=0;j<iter;j++){
     //printf("trial time : %d", trial);
     //sampling time, execution time, trial, weight calculation time
 //    printf("%15d(times), %15d\r", trial, num_weight_cal);
-printf("\r%5dth iteration is completed.", j+1);
-
+fprintf(stderr, "\r%5dth iteration is completed.", j+1);
+fflush(stderr);
     fflush(stdout);
 }
 printf("\n");
@@ -133,6 +133,7 @@ printf("\n");
         if(i == K-1) printf("}\n");
     }
     printf("number of iteration :  %d\n", iter);
+    printf("fixed confidence delta : %lf", delta);
     printf("average number of weight calcuation : %d times\n", num_weight_cal_sum / iter);
     printf("Correct_rate : %3lf\n", correct_rate / iter);
     printf("Average_spent_trial : %3lf\n", ave_spent_trial / iter);
