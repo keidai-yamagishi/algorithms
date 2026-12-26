@@ -1,8 +1,8 @@
 #include <stdio.h>
 #include <math.h>
 
-double model[5]= {0.3, 0.21, 0.2, 0.19, 0.18}; //w* = 0.417, 0.390, 0.136, 0.057
-static int K = 5;
+double model[4]= {0.5, 0.4, 0.43, 0.4}; //w* = 0.417, 0.390, 0.136, 0.057
+static int K = 4;
 
 
 
